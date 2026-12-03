@@ -79,6 +79,11 @@
   .opt-part { background: var(--part-bg); color: var(--part-text); border-color: var(--part-border) !important; }
   .modal input { margin-bottom: 12px; }
   .modal-close { width: 100%; background: #1e293b; color: #fff; }
+
+  #statusMsg { display: none; margin-top: 10px; font-size: 13px; color: #166534; background: #dcfce7; padding: 8px; border-radius: 8px; text-align: center; font-weight: 600; }
+  #previewBox { display: none; margin-top: 14px; text-align: center; border-top: 1px solid #cbd5e1; padding-top: 12px; }
+  #previewBox p { font-size: 13px; color: #334155; margin: 0 0 8px; font-weight: 600; }
+  #previewImg { width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; }
 </style>
 </head>
 <body>
@@ -129,8 +134,15 @@
 
   <div class="btn-row">
     <button type="button" class="btn-reset" onclick="resetMonth()">Törlés</button>
-    <button type="button" class="btn-download" onclick="exportImage('download')">📥 Letöltés</button>
-    <button type="button" class="btn-share" onclick="exportImage('share')">📤 Megosztás</button>
+    <button type="button" class="btn-download" onclick="handleDownload()">📥 Letöltés</button>
+    <button type="button" class="btn-share" onclick="handleShare()">📤 Megosztás</button>
+  </div>
+
+  <div id="statusMsg"></div>
+
+  <div id="previewBox">
+    <p>Elkészült kép (ha nem mentődött le, tartsd rajta az ujjad → Kép mentése):</p>
+    <img id="previewImg" alt="Elkészült naptár">
   </div>
 </div>
 
@@ -158,6 +170,7 @@
   const contactInput = document.getElementById("contactInput");
   const modal = document.getElementById("dayModal");
   const noteInput = document.getElementById("noteInput");
+  const statusMsg = document.getElementById("statusMsg");
 
   let selectedKey = null;
   let state = {};
@@ -368,37 +381,78 @@
     return { canvas, fileName: `naptar-${y}-${m + 1}.png` };
   }
 
-  function triggerBlobDownload(blob, fileName) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  function dataURLtoBlob(dataurl) {
+    const arr = dataurl.split(',');
+    const mime = arr[0].match(/:(.*?);/)[1];
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) u8arr[n] = bstr.charCodeAt(n);
+    return new Blob([u8arr], { type: mime });
   }
 
-  function exportImage(mode) {
-    const { canvas, fileName } = renderCanvas();
-    canvas.toBlob(async (blob) => {
-      if (!blob) return;
+  function showPreview(dataUrl) {
+    document.getElementById("previewImg").src = dataUrl;
+    document.getElementById("previewBox").style.display = "block";
+  }
 
-      if (mode === "share" && navigator.canShare) {
-        const file = new File([blob], fileName, { type: "image/png" });
-        if (navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({ files: [file], title: titleInput.value || "Foglaltsági naptár" });
-            return;
-          } catch (e) {
-            // Ha a felhasználó bezárja a megosztást, nem csinálunk semmit
-            return;
-          }
+  function showStatus(msg) {
+    statusMsg.textContent = msg;
+    statusMsg.style.display = "block";
+  }
+
+  // Szinkron letöltés (Samsung Internet / Chrome kompatibilis)
+  function handleDownload() {
+    try {
+      const { canvas, fileName } = renderCanvas();
+      const dataUrl = canvas.toDataURL("image/png");
+      showPreview(dataUrl);
+
+      const blob = dataURLtoBlob(dataUrl);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.style.display = "none";
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+
+      showStatus("Letöltés elindítva! Nézd meg a Letöltések / Galéria mappában.");
+      setTimeout(() => {
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }, 10000);
+    } catch (err) {
+      alert("Hiba a letöltésnél: " + err.message);
+    }
+  }
+
+  // Megosztás (ha a böngésző nem támogatja a fájl-megosztást, automatikusan letölti)
+  async function handleShare() {
+    try {
+      const { canvas, fileName } = renderCanvas();
+      const dataUrl = canvas.toDataURL("image/png");
+      showPreview(dataUrl);
+
+      const blob = dataURLtoBlob(dataUrl);
+      const file = new File([blob], fileName, { type: "image/png" });
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: titleInput.value || "Foglaltsági naptár"
+          });
+          return;
+        } catch (shareErr) {
+          if (shareErr.name === "AbortError") return; // Felhasználó bezárta
         }
       }
-
-      triggerBlobDownload(blob, fileName);
-    }, "image/png");
+      // Ha a Samsung böngésző tiltja a fájl-megosztást, elindítjuk a letöltést
+      handleDownload();
+    } catch (err) {
+      handleDownload();
+    }
   }
 
   render();
