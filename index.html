@@ -53,13 +53,14 @@
   .legend { display: flex; justify-content: center; gap: 12px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
   .legend div { display: flex; align-items: center; gap: 5px; }
   .dot { width: 14px; height: 14px; border-radius: 4px; }
-  .btn-row { display: flex; gap: 8px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
   button {
-    flex: 1; padding: 14px 10px; border: none; border-radius: 12px; font-size: 16px;
+    flex: 1; padding: 14px 10px; border: none; border-radius: 12px; font-size: 15px;
     font-weight: 700; cursor: pointer;
   }
   .btn-download { background: #2563eb; color: #fff; flex: 2; }
-  .btn-reset { background: #e2e8f0; color: #334155; }
+  .btn-share { background: #16a34a; color: #fff; flex: 2; }
+  .btn-reset { background: #e2e8f0; color: #334155; flex: 1; }
 
   .modal-backdrop {
     display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
@@ -78,10 +79,6 @@
   .opt-part { background: var(--part-bg); color: var(--part-text); border-color: var(--part-border) !important; }
   .modal input { margin-bottom: 12px; }
   .modal-close { width: 100%; background: #1e293b; color: #fff; }
-
-  #previewBox { display: none; margin-top: 16px; text-align: center; border-top: 1px solid #cbd5e1; padding-top: 14px; }
-  #previewBox p { font-size: 13px; color: #334155; margin: 0 0 8px; font-weight: 600; }
-  #previewImg { width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; }
 </style>
 </head>
 <body>
@@ -92,7 +89,6 @@
     <input type="text" id="contactInput" placeholder="Elérhetőség" value="Foglalás üzenetben vagy telefonon!">
   </div>
 
-  <!-- Közvetlenül beépített év- és hónapválasztó + léptető gombok -->
   <div class="controls">
     <button type="button" class="nav-btn" onclick="stepMonth(-1)">◀</button>
     <select id="yearSelect" onchange="render()">
@@ -133,12 +129,8 @@
 
   <div class="btn-row">
     <button type="button" class="btn-reset" onclick="resetMonth()">Törlés</button>
-    <button type="button" class="btn-download" onclick="downloadImage()">📥 Kép készítése</button>
-  </div>
-
-  <div id="previewBox">
-    <p>Tartsd nyomva az ujjad a képen → Kép mentése:</p>
-    <img id="previewImg" alt="Elkészült naptár">
+    <button type="button" class="btn-download" onclick="exportImage('download')">📥 Letöltés</button>
+    <button type="button" class="btn-share" onclick="exportImage('share')">📤 Megosztás</button>
   </div>
 </div>
 
@@ -293,7 +285,7 @@
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 3; ctx.stroke(); }
   }
 
-  function downloadImage() {
+  function renderCanvas() {
     const canvas = document.getElementById("exportCanvas");
     const ctx = canvas.getContext("2d");
     const y = parseInt(yearSelect.value);
@@ -373,17 +365,40 @@
     ctx.font = "bold 28px sans-serif";
     ctx.fillText(contactInput.value || "", 540, 1032);
 
-    const dataUrl = canvas.toDataURL("image/png");
+    return { canvas, fileName: `naptar-${y}-${m + 1}.png` };
+  }
 
-    const previewBox = document.getElementById("previewBox");
-    const previewImg = document.getElementById("previewImg");
-    previewImg.src = dataUrl;
-    previewBox.style.display = "block";
-
+  function triggerBlobDownload(blob, fileName) {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.download = `naptar-${y}-${m + 1}.png`;
-    link.href = dataUrl;
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function exportImage(mode) {
+    const { canvas, fileName } = renderCanvas();
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+
+      if (mode === "share" && navigator.canShare) {
+        const file = new File([blob], fileName, { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: titleInput.value || "Foglaltsági naptár" });
+            return;
+          } catch (e) {
+            // Ha a felhasználó bezárja a megosztást, nem csinálunk semmit
+            return;
+          }
+        }
+      }
+
+      triggerBlobDownload(blob, fileName);
+    }, "image/png");
   }
 
   render();
