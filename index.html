@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Foglaltsági Naptár</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --primary: #1e293b;
+    --free-bg: #dcfce7;
+    --free-text: #166534;
+    --free-border: #86efac;
+    --busy-bg: #b91c1c;
+    --busy-text: #ffffff;
+    --busy-border: #7f1d1d;
+    --part-bg: #fef3c7;
+    --part-text: #92400e;
+    --part-border: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 10px; background: var(--bg); color: var(--primary); display: flex; flex-direction: column; align-items: center; }
+  .app { width: 100%; max-width: 480px; background: var(--card); border-radius: 16px; padding: 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+  .controls { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  select, input {
+    width: 100%; padding: 12px 8px; border: 1px solid #cbd5e1; border-radius: 10px;
+    font-size: 16px; background: #f8fafc; color: var(--primary); font-weight: 600;
+  }
+  .nav-btn {
+    flex: 0 0 44px; height: 46px; padding: 0; background: #e2e8f0; color: #1e293b;
+    border-radius: 10px; font-size: 18px; display: flex; align-items: center; justify-content: center;
+  }
+  .text-inputs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .hint { font-size: 13px; color: #64748b; text-align: center; margin-bottom: 10px; }
+  .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-weight: 700; font-size: 12px; color: #475569; margin-bottom: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 14px; }
+  .day {
+    min-height: 54px; border-radius: 9px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; font-weight: 700; font-size: 17px;
+    cursor: pointer; user-select: none; border: 2px solid transparent;
+    padding: 2px 1px; text-align: center; overflow: hidden;
+  }
+  .day:active { opacity: 0.75; }
+  .day.empty { background: transparent; cursor: default; }
+  .day.free { background: var(--free-bg); color: var(--free-text); border-color: var(--free-border); }
+  .day.busy { background: var(--busy-bg); color: var(--busy-text); border-color: var(--busy-border); }
+  .day.part { background: var(--part-bg); color: var(--part-text); border-color: var(--part-border); }
+  .day span {
+    font-size: 8.5px; font-weight: 700; margin-top: 2px; line-height: 1.05;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .legend { display: flex; justify-content: center; gap: 12px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+  .legend div { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 14px; height: 14px; border-radius: 4px; }
+  .btn-row { display: flex; gap: 8px; }
+  button {
+    flex: 1; padding: 14px 10px; border: none; border-radius: 12px; font-size: 16px;
+    font-weight: 700; cursor: pointer;
+  }
+  .btn-download { background: #2563eb; color: #fff; flex: 2; }
+  .btn-reset { background: #e2e8f0; color: #334155; }
+
+  .modal-backdrop {
+    display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+    align-items: center; justify-content: center; padding: 16px; z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #fff; width: 100%; max-width: 360px; border-radius: 16px;
+    padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 18px; text-align: center; }
+  .status-btns { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .status-btns button { text-align: center; border: 2px solid transparent; }
+  .opt-free { background: var(--free-bg); color: var(--free-text); border-color: var(--free-border) !important; }
+  .opt-busy { background: var(--busy-bg); color: var(--busy-text); border-color: var(--busy-border) !important; }
+  .opt-part { background: var(--part-bg); color: var(--part-text); border-color: var(--part-border) !important; }
+  .modal input { margin-bottom: 12px; }
+  .modal-close { width: 100%; background: #1e293b; color: #fff; }
+
+  #previewBox { display: none; margin-top: 16px; text-align: center; border-top: 1px solid #cbd5e1; padding-top: 14px; }
+  #previewBox p { font-size: 13px; color: #334155; margin: 0 0 8px; font-weight: 600; }
+  #previewImg { width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="text-inputs">
+    <input type="text" id="titleInput" placeholder="Cím (pl. Szabad időpontok)" value="Szabad és foglalt időpontok">
+    <input type="text" id="contactInput" placeholder="Elérhetőség" value="Foglalás üzenetben vagy telefonon!">
+  </div>
+
+  <!-- Közvetlenül beépített év- és hónapválasztó + léptető gombok -->
+  <div class="controls">
+    <button type="button" class="nav-btn" onclick="stepMonth(-1)">◀</button>
+    <select id="yearSelect" onchange="render()">
+      <option value="2025">2025</option>
+      <option value="2026" selected>2026</option>
+      <option value="2027">2027</option>
+      <option value="2028">2028</option>
+    </select>
+    <select id="monthSelect" onchange="render()">
+      <option value="0">Január</option>
+      <option value="1">Február</option>
+      <option value="2">Március</option>
+      <option value="3">Április</option>
+      <option value="4">Május</option>
+      <option value="5">Június</option>
+      <option value="6">Július</option>
+      <option value="7">Augusztus</option>
+      <option value="8">Szeptember</option>
+      <option value="9">Október</option>
+      <option value="10">November</option>
+      <option value="11" selected>December</option>
+    </select>
+    <button type="button" class="nav-btn" onclick="stepMonth(1)">▶</button>
+  </div>
+
+  <div class="hint">Koppints egy napra a beállításhoz</div>
+
+  <div class="weekdays">
+    <div>H</div><div>K</div><div>Sze</div><div>Cs</div><div>P</div><div>Szo</div><div>V</div>
+  </div>
+  <div class="grid" id="calendarGrid"></div>
+
+  <div class="legend">
+    <div><span class="dot" style="background:#dcfce7;border:1px solid #86efac"></span>Szabad</div>
+    <div><span class="dot" style="background:#b91c1c;border:1px solid #7f1d1d"></span>Foglalt</div>
+    <div><span class="dot" style="background:#fef3c7;border:1px solid #f59e0b"></span>Részben</div>
+  </div>
+
+  <div class="btn-row">
+    <button type="button" class="btn-reset" onclick="resetMonth()">Törlés</button>
+    <button type="button" class="btn-download" onclick="downloadImage()">📥 Kép készítése</button>
+  </div>
+
+  <div id="previewBox">
+    <p>Tartsd nyomva az ujjad a képen → Kép mentése:</p>
+    <img id="previewImg" alt="Elkészült naptár">
+  </div>
+</div>
+
+<div class="modal-backdrop" id="dayModal" onclick="if(event.target===this) closeModal()">
+  <div class="modal">
+    <h3 id="modalTitle">Nap szerkesztése</h3>
+    <div class="status-btns">
+      <button type="button" class="opt-free" onclick="setDayStatus('free')">🟩 Szabad</button>
+      <button type="button" class="opt-busy" onclick="setDayStatus('busy')">🟥 Foglalt</button>
+      <button type="button" class="opt-part" onclick="setDayStatus('part')">🟨 Részben (megjegyzéssel)</button>
+    </div>
+    <input type="text" id="noteInput" placeholder="Megjegyzés a részbenhez (pl. 14:00-tól)" maxlength="18">
+    <button type="button" class="modal-close" onclick="saveNoteAndClose()">Kész</button>
+  </div>
+</div>
+
+<canvas id="exportCanvas" width="1080" height="1080" style="display:none;"></canvas>
+
+<script>
+  const months = ["Január","Február","Március","Április","Május","Június","Július","Augusztus","Szeptember","Október","November","December"];
+  const yearSelect = document.getElementById("yearSelect");
+  const monthSelect = document.getElementById("monthSelect");
+  const grid = document.getElementById("calendarGrid");
+  const titleInput = document.getElementById("titleInput");
+  const contactInput = document.getElementById("contactInput");
+  const modal = document.getElementById("dayModal");
+  const noteInput = document.getElementById("noteInput");
+
+  let selectedKey = null;
+  let state = {};
+  try {
+    state = JSON.parse(localStorage.getItem("fb_cal_state_v2") || "{}");
+    if (localStorage.getItem("fb_cal_title")) titleInput.value = localStorage.getItem("fb_cal_title");
+    if (localStorage.getItem("fb_cal_contact")) contactInput.value = localStorage.getItem("fb_cal_contact");
+  } catch (e) {}
+
+  titleInput.addEventListener("input", () => { try { localStorage.setItem("fb_cal_title", titleInput.value); } catch (e) {} });
+  contactInput.addEventListener("input", () => { try { localStorage.setItem("fb_cal_contact", contactInput.value); } catch (e) {} });
+
+  const now = new Date();
+  if (yearSelect.querySelector(`option[value="${now.getFullYear()}"]`)) {
+    yearSelect.value = now.getFullYear();
+  }
+  monthSelect.value = now.getMonth();
+
+  function stepMonth(delta) {
+    let y = parseInt(yearSelect.value);
+    let m = parseInt(monthSelect.value) + delta;
+    if (m < 0) { m = 11; y--; }
+    if (m > 11) { m = 0; y++; }
+    if (yearSelect.querySelector(`option[value="${y}"]`)) {
+      yearSelect.value = y;
+      monthSelect.value = m;
+      render();
+    }
+  }
+
+  function getKey(y, m, d) { return `${y}-${m}-${d}`; }
+
+  function openModal(y, m, d) {
+    selectedKey = getKey(y, m, d);
+    const entry = state[selectedKey] || { status: "free", note: "" };
+    document.getElementById("modalTitle").textContent = `${months[m]} ${d}.`;
+    noteInput.value = entry.note || "";
+    modal.classList.add("open");
+  }
+
+  function closeModal() {
+    modal.classList.remove("open");
+    selectedKey = null;
+  }
+
+  function setDayStatus(newStatus) {
+    if (!selectedKey) return;
+    if (newStatus === "free") {
+      delete state[selectedKey];
+      saveAndRender();
+      closeModal();
+    } else if (newStatus === "busy") {
+      state[selectedKey] = { status: "busy", note: "" };
+      saveAndRender();
+      closeModal();
+    } else if (newStatus === "part") {
+      state[selectedKey] = { status: "part", note: noteInput.value.trim() };
+      saveAndRender();
+      noteInput.focus();
+    }
+  }
+
+  function saveNoteAndClose() {
+    if (selectedKey && state[selectedKey] && state[selectedKey].status === "part") {
+      state[selectedKey].note = noteInput.value.trim();
+      saveAndRender();
+    }
+    closeModal();
+  }
+
+  function saveAndRender() {
+    try { localStorage.setItem("fb_cal_state_v2", JSON.stringify(state)); } catch (e) {}
+    render();
+  }
+
+  function render() {
+    grid.innerHTML = "";
+    const y = parseInt(yearSelect.value);
+    const m = parseInt(monthSelect.value);
+    const firstDay = new Date(y, m, 1).getDay();
+    const offset = firstDay === 0 ? 6 : firstDay - 1;
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+
+    for (let i = 0; i < offset; i++) {
+      const empty = document.createElement("div");
+      empty.className = "day empty";
+      grid.appendChild(empty);
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const key = getKey(y, m, d);
+      const entry = state[key] || { status: "free", note: "" };
+      const status = entry.status;
+      const note = entry.note || "";
+
+      const cell = document.createElement("div");
+      cell.className = `day ${status}`;
+      let label = "SZABAD";
+      if (status === "busy") label = "FOGLALT";
+      if (status === "part") label = note ? note : "RÉSZBEN";
+
+      cell.innerHTML = `${d}<span>${label}</span>`;
+      cell.onclick = () => openModal(y, m, d);
+      grid.appendChild(cell);
+    }
+  }
+
+  function resetMonth() {
+    if (!confirm("Biztosan szabadra állítod az egész hónapot?")) return;
+    const y = parseInt(yearSelect.value);
+    const m = parseInt(monthSelect.value);
+    for (let d = 1; d <= 31; d++) delete state[getKey(y, m, d)];
+    saveAndRender();
+  }
+
+  function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 3; ctx.stroke(); }
+  }
+
+  function downloadImage() {
+    const canvas = document.getElementById("exportCanvas");
+    const ctx = canvas.getContext("2d");
+    const y = parseInt(yearSelect.value);
+    const m = parseInt(monthSelect.value);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 1080, 1080);
+
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, 1080, 180);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 44px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(titleInput.value || "Foglaltsági naptár", 540, 78);
+
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "bold 36px sans-serif";
+    ctx.fillText(`${y}. ${months[m].toUpperCase()}`, 540, 138);
+
+    const wDays = ["HÉTFŐ", "KEDD", "SZERDA", "CSÜTÖRTÖK", "PÉNTEK", "SZOMBAT", "VASÁRNAP"];
+    const startX = 65;
+    const colW = 136;
+    ctx.fillStyle = "#475569";
+    ctx.font = "bold 20px sans-serif";
+    wDays.forEach((wd, i) => {
+      ctx.fillText(wd, startX + i * colW + 62, 225);
+    });
+
+    const firstDay = new Date(y, m, 1).getDay();
+    const offset = firstDay === 0 ? 6 : firstDay - 1;
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const rows = Math.ceil((offset + daysInMonth) / 7);
+    const cellH = rows > 5 ? 105 : 122;
+    const startY = 248;
+
+    let col = offset;
+    let row = 0;
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const entry = state[getKey(y, m, d)] || { status: "free", note: "" };
+      const status = entry.status;
+      const note = entry.note || "";
+
+      const x = startX + col * colW;
+      const cy = startY + row * (cellH + 12);
+
+      let bg = "#dcfce7", border = "#4ade80", text = "#14532d", sub = "SZABAD";
+      if (status === "busy") { bg = "#b91c1c"; border = "#7f1d1d"; text = "#ffffff"; sub = "FOGLALT"; }
+      if (status === "part") { bg = "#fef3c7"; border = "#f59e0b"; text = "#78350f"; sub = note ? note : "RÉSZBEN"; }
+
+      roundRect(ctx, x, cy, 124, cellH, 16, bg, border);
+
+      ctx.fillStyle = text;
+      ctx.font = "bold 42px sans-serif";
+      ctx.fillText(d, x + 62, cy + (cellH * 0.50));
+
+      let fontSize = 17;
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      while (ctx.measureText(sub).width > 112 && fontSize > 11) {
+        fontSize--;
+        ctx.font = `bold ${fontSize}px sans-serif`;
+      }
+      ctx.fillText(sub, x + 62, cy + (cellH * 0.82));
+
+      col++;
+      if (col > 6) { col = 0; row++; }
+    }
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 965, 1080, 115);
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 965); ctx.lineTo(1080, 965); ctx.stroke();
+
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText(contactInput.value || "", 540, 1032);
+
+    const dataUrl = canvas.toDataURL("image/png");
+
+    const previewBox = document.getElementById("previewBox");
+    const previewImg = document.getElementById("previewImg");
+    previewImg.src = dataUrl;
+    previewBox.style.display = "block";
+
+    const link = document.createElement("a");
+    link.download = `naptar-${y}-${m + 1}.png`;
+    link.href = dataUrl;
+    link.click();
+  }
+
+  render();
+</script>
+</body>
+</html>
